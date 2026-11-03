@@ -310,6 +310,8 @@ a.broken-internal-link {
 }
 
 /* Protect KaTeX font styling from global font overrides */
+/* This causes { and sum symbols to be smaller.
 .katex, .katex * {
     font-family: KaTeX_Main, "Times New Roman", serif !important;
 }
+*/
