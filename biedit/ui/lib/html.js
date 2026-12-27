@@ -206,15 +206,22 @@ function finalHTML(html, format, cb) {
       styleNodes = styleNodes + "\n<style>" + data[0] + "</style>\n";
       scriptNodes = scriptNodes + "\n<script>" + data[1] + "</script>\n";
       styleNodes = styleNodes + "\n<style>.body {margin: 0}</style>\n";
-      scriptNodes = scriptNodes + `\n<script>
+      scriptNodes = scriptNodes + `
+<script>
+        window.__pagedRenderComplete = false;
         class MyHandler extends Paged.Handler {
           constructor(chunker, polisher, caller) {
             super(chunker, polisher, caller);
           }
 
           afterRendered(pages) {
-            parent.zoom();
-            parent.fitPreview();
+            window.__pagedRenderComplete = true;
+            try {
+              parent.zoom();
+              parent.fitPreview();
+            } catch (e) {
+              // No parent zoom()/fitPreview() when loaded standalone (e.g. by Playwright).
+            }
           }
         }
         Paged.registerHandlers(MyHandler);

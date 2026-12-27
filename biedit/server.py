@@ -214,7 +214,7 @@ class HTTPRequestHandler(SimpleHTTPRequestHandler):
         if not line:
           break
 
-    elif any(k in post for k in ('markdown', 'html', 'css', 'latex')):
+    elif any(k in post for k in ('markdown', 'html', 'css', 'latex', 'html_paged')):
 
       file_path = os.path.dirname(file_save)
       if file_path != '':
@@ -241,6 +241,11 @@ class HTTPRequestHandler(SimpleHTTPRequestHandler):
         logger.info('Writing ' + os.path.join(self.server.options['dir'], file_base + '.html'))
         with open(file_base + '.html', 'w') as fh:
           fh.write(post['html'])
+
+      if 'html_paged' in post and post['html_paged'] != '':
+        logger.info('Writing ' + os.path.join(self.server.options['dir'], file_base + '.paged.html'))
+        with open(file_base + '.paged.html', 'w') as fh:
+          fh.write(post['html_paged'])
 
       self.send_response(200)
       self.send_header('Content-type', 'text/html; charset=utf-8')

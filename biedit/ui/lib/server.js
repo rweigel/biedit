@@ -46,6 +46,50 @@ function serverSave(markdown, html, tex, cb) {
   },0)
 }
 
+function savePagedPDF(html) {
+
+  // Saves the paged.js-rendered HTML as <fileBase>.paged.html and asks
+  // the server to render it (via Playwright) to <fileBase>.paged.pdf.
+  let fileBase = util.fileName().split(".md")[0];
+
+  fetch(util.fileName(), {
+    method: "POST",
+    body: JSON.stringify({'html_paged': html})
+  }).then(res => {
+    if (!res.ok) {
+      util.log('Error saving ' + fileBase + '.paged.html: ' + res.status, 'server', 1);
+      return;
+    }
+    return res.text().then(text => {
+      if (text.startsWith('Nothing to do')) {
+        // Server did not recognize 'html_paged'; it is likely running
+        // code older than this client. Abort instead of requesting a
+        // PDF for an .paged.html file that was never written.
+        util.log('Server did not save ' + fileBase + '.paged.html (response: "'
+                  + text.trim() + '"). Restart the biedit server to pick up '
+                  + 'the latest server.py.', 'server', 1);
+        return;
+      }
+      util.log('Saved ' + fileBase + '.paged.html', 'server', 1);
+
+      let filePath = location.pathname.split("/").slice(0, -1).join("/");
+      let args = "infile=" + filePath + "/" + fileBase + ".paged.html";
+      let pdfUrl = filePath + "/" + fileBase + ".paged.pdf?" + args;
+
+      util.log('Requesting ' + pdfUrl + ' to save ' + fileBase + '.paged.pdf locally.', 'server', 1);
+      return fetch(pdfUrl).then(pdfRes => {
+        if (pdfRes.ok) {
+          util.log('Saved ' + fileBase + '.paged.pdf', 'server', 1);
+        } else {
+          util.log('Error generating ' + fileBase + '.paged.pdf: ' + pdfRes.status, 'server', 1);
+        }
+      });
+    });
+  }).catch(err => {
+    util.log(err, 'server', 1);
+  });
+}
+
 function commit(data) {
 
     util.log('Committing to local repository.','server',1);

@@ -153,6 +153,21 @@ class HTML2PDF:
     await self.page.goto(html)
     await self.page.emulate_media(media="print")
     await self.page.reload()  # Needed. See above about blank PDF.
+
+    # paged.js paginates asynchronously; window.__pagedRenderComplete (set in
+    # html.js) is only defined for paged.js documents. Without this wait,
+    # page.pdf() can fire before pagination finishes, capturing only the
+    # first page(s) instead of the full document.
+    has_pagedjs = await self.page.evaluate(
+        "() => typeof window.__pagedRenderComplete !== 'undefined'")
+    if has_pagedjs:
+      logger.debug('Waiting for paged.js pagination to complete.')
+      try:
+        await self.page.wait_for_function(
+            "() => window.__pagedRenderComplete === true", timeout=60000)
+      except Exception as e:
+        logger.warning('Timed out waiting for paged.js pagination: %s', e)
+
     await self.page.pdf(
         path=outfile,
         margin={"top": "0", "right": "0", "bottom": "0", "left": "0"}

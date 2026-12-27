@@ -1,5 +1,27 @@
 function events() {
 
+  // Capture phase so this runs before #display's generic click handler
+  // (which syncs the Ace cursor to the clicked line) -- clicking into a
+  // python-run scratch block should not move focus back to the main editor.
+  document.addEventListener('click', function (e) {
+    let staticEl = e.target.closest('.python-run-static');
+    if (!staticEl) {
+      return;
+    }
+    e.stopPropagation();
+    let codeEl = staticEl.closest('.python-run-pre').querySelector('.python-run-code');
+    staticEl.style.display = 'none';
+    codeEl.style.display = 'block';
+    codeEl.focus();
+  }, true);
+
+  $(document).on('click', '.python-run-button', function () {
+    let button = this;
+    let code = $(button).siblings('.python-run-code').val();
+    let outputEl = document.getElementById($(button).attr('data-target'));
+    runIsolatedPython(code, outputEl, button);
+  });
+
   $('#markdownTOCUpdate').click(function() {
     markdownTOC();
   });
@@ -199,6 +221,12 @@ function events() {
       $("#show-line-numbers-label").hide();
     }
 
+    if (evt.target.value === 'pdf-preview') {
+      $('#pdf-preview-print').show();
+    } else {
+      $('#pdf-preview-print').hide();
+    }
+
     if (evt.target.value === 'html-rendered') {
 
       hash.update("view", "");
@@ -254,6 +282,7 @@ function events() {
         $("#pdf-preview").show().append(iframe);
         document.querySelector('iframe').srcdoc = html;
         util.log('Set #pdf-preview content','events',1);
+        savePagedPDF(html);
       }
       let htmlstr = $('#html-rendered').html();
       finalHTML(htmlstr, 'pdf-preview', (html) => setIframe(html));
@@ -316,6 +345,17 @@ function events() {
       // it applies.
       zoom(evt.target.value);
     }
+  });
+
+  $('#pdf-preview-print').on('click', function () {
+    util.log("#pdf-preview-print clicked",'events',1);
+    let iframe = document.getElementById('pdf-preview-iframe');
+    if (!iframe) {
+      util.log("No #pdf-preview-iframe found; cannot print.",'events',1);
+      return;
+    }
+    iframe.contentWindow.focus();
+    iframe.contentWindow.print();
   });
 
   // When new file selected, navigate to new page

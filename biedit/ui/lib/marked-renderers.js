@@ -198,6 +198,7 @@ let originCode = renderer.code.bind(renderer);
 renderer.code = (code, infostring, escaped, token) => {
 
   code = code.replace(/\\htmlnewline/g,"");
+  let rawCode = code;
 
   util.log("code:\n" + code,'renderCode',2);
   util.log("infostring:\n" + infostring,'renderCode',1);
@@ -348,6 +349,33 @@ renderer.code = (code, infostring, escaped, token) => {
       +       code
       +   '</pre>'
       +   infoDiv(token,"code")
+      + '</div>';
+  }
+
+  if (lang === "python" && langopts.includes("run")) {
+    // Shows the normal highlighted/line-numbered static view by default
+    // (built above as 'code'); clicking it swaps in the plain editable
+    // textarea (events.js). Editing is scratch-only: edits are not synced
+    // back to the Markdown source and reset on reparse. Run always reads
+    // the live textarea value, whether or not it is currently shown.
+    let outputId = `python-run-output-${token.lineStart}`;
+    let escapedCode = rawCode
+      .replace(/&/g,"&amp;")
+      .replace(/</g,"&lt;")
+      .replace(/>/g,"&gt;");
+    let codeRows = Math.max(rawCode.split("\n").length, 1);
+    html =
+         // updateElement.js locates edited blocks via '> .block > [lo]', so
+         // the [lo] element (this wrapping div) must stay a direct child of
+         // this .block; it does not need to be a <pre> specifically.
+         '<div class="block python-run-block">'
+      +    `<div class="python-run-pre" lo="${token.lineStart}" lf="${token.lineEnd}">`
+      +      `<div class="python-run-static">${code}</div>`
+      +      `<textarea class="python-run-code" rows="${codeRows}" spellcheck="false" style="display:none">${escapedCode}</textarea>`
+      +      `<button class="python-run-button" data-target="${outputId}">&#9654;</button>`
+      +    '</div>'
+      +    `<textarea class="python-run-output" id="${outputId}" readonly rows="3" style="display:none"></textarea>`
+      +    infoDiv(token,"code")
       + '</div>';
   }
   //util.log("Code:",'codeRender',1);
@@ -518,6 +546,16 @@ renderer.html = function(html, token) {
     return ret
   }
 
+  // Remove newline markers so fences match, then protect code from HTML parsing.
+  // These entities are decoded once before the enclosed Markdown is rendered.
+  html = html.replace(/\\htmlnewline/g, "");
+  html = html.replace(
+    /(^[ \t]*(`{3,}|~{3,})[^\n]*\n)([\s\S]*?)(^[ \t]*\2[ \t]*$)/gm,
+    (match, opening, fence, body, closing) => opening
+      + body.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      + closing
+  );
+
   try {
     var htmljq = $(html);    
   } catch {
@@ -585,6 +623,14 @@ renderer.html = function(html, token) {
         util.log("innerHTML != ''",'renderHTML',1);
         nnl = (htmljq[i].innerHTML.match(/\\htmlnewline/g) || []).length;
         var innerHTML = htmljq[i].innerHTML.replace(/\\htmlnewline/g,"");
+        innerHTML = innerHTML.replace(
+          /(^[ \t]*(`{3,}|~{3,})[^\n]*\n)([\s\S]*?)(^[ \t]*\2[ \t]*$)/gm,
+          (match, opening, fence, body, closing) => {
+            const decoder = document.createElement("textarea");
+            decoder.innerHTML = body;
+            return opening + decoder.value + closing;
+          }
+        );
         util.log("innerHTML after \\htmlnewline replacement:\n" + html_beautify(innerHTML), 'renderHTML',1);
         util.log("Calling parseMD with innerHTML", 'renderHTML',1);
         let md = parseMD(innerHTML, true, 1 + lineStart);
