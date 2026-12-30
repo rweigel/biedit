@@ -201,11 +201,14 @@ h2 {
 
 @media print {
 
+  .pagedjs_page {
+    /* Overflow from Paged.js fragments makes Chromium shrink the entire print job. */
+    overflow: clip !important;
+  }
+
   @page {
 
-    marks: crop;
-    bleed: 0.125in;
-    size: 8.25in 10.75in;
+    size: 8.5in 11in;
     margin-top: 0.5in;
     margin-right: 0.5in;
     margin-bottom: 0.5in;
@@ -224,4 +227,20 @@ h2 {
     }
 
   }
+}
+
+@page :first {
+  @top-left { content: none; }
+  @top-right { content: none; }
+}
+
+.pagedjs_page:not(.pagedjs_first_page) .pagedjs_margin-top {
+  position: relative;
+}
+
+.pagedjs_page:not(.pagedjs_first_page) .pagedjs_margin-top::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0.5em;
+  border-bottom: 1px solid lightgray;
 }

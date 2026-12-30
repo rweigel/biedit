@@ -9,6 +9,7 @@ requires-python = ">=3.4"
 dependencies = [
     "playwright",
     "psutil",
+    "pymupdf",
 ]
 
 [project.scripts]

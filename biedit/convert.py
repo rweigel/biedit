@@ -17,6 +17,27 @@ def check_deps():
                  'Install it with: pip install playwright && playwright install chromium')
 
 
+def impose_2up_landscape(src_path, dst_path):
+  # Composites pairs of pages from a 1-up PDF side by side onto landscape
+  # sheets, preserving vector content (not rasterized). Odd page counts
+  # leave the right half of the last sheet blank.
+  import pymupdf
+
+  src = pymupdf.open(src_path)
+  if len(src) == 0:
+    return
+  rect = src[0].rect
+  sheet_w, sheet_h = rect.width * 2, rect.height
+  out = pymupdf.open()
+  for i in range(0, len(src), 2):
+    page = out.new_page(width=sheet_w, height=sheet_h)
+    page.show_pdf_page(pymupdf.Rect(0, 0, rect.width, rect.height), src, i)
+    if i + 1 < len(src):
+      page.show_pdf_page(
+          pymupdf.Rect(rect.width, 0, sheet_w, rect.height), src, i + 1)
+  out.save(dst_path)
+
+
 class MD2HTML:
 
   def __init__(self, options):
@@ -170,9 +191,26 @@ class HTML2PDF:
 
     await self.page.pdf(
         path=outfile,
-        margin={"top": "0", "right": "0", "bottom": "0", "left": "0"}
+        margin={"top": "0", "right": "0", "bottom": "0", "left": "0"},
+        # Without this, Playwright ignores the document's @page { size: ... }
+        # rule and defaults to Letter, so content laid out by paged.js for a
+        # different page size gets stamped unscaled onto a larger/smaller
+        # canvas (appears shrunk into a corner with blank margins).
+        prefer_css_page_size=True
     )
     logger.info('PDF generation time: %.4f s' % (time.time() - start))
+
+    if has_pagedjs:
+      base, ext = os.path.splitext(outfile)
+      twoup_outfile = base + '-2up' + ext
+      try:
+        impose_2up_landscape(outfile, twoup_outfile)
+        logger.info('Generated 2-up: ' + twoup_outfile)
+      except ImportError:
+        logger.warning('Skipping 2-up PDF: requires the pymupdf package. '
+                       'Install it with: pip install pymupdf')
+      except Exception as e:
+        logger.warning('Failed to generate 2-up PDF: %s', e)
 
 
 def convert(options):

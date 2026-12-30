@@ -372,9 +372,9 @@ renderer.code = (code, infostring, escaped, token) => {
       +    `<div class="python-run-pre" lo="${token.lineStart}" lf="${token.lineEnd}">`
       +      `<div class="python-run-static">${code}</div>`
       +      `<textarea class="python-run-code" rows="${codeRows}" spellcheck="false" style="display:none">${escapedCode}</textarea>`
-      +      `<button class="python-run-button" data-target="${outputId}">&#9654;</button>`
+      +      `<button class="python-run-button" title="Shift+Enter to execute" data-target="${outputId}">&#9654;</button>`
       +    '</div>'
-      +    `<textarea class="python-run-output" id="${outputId}" readonly rows="3" style="display:none"></textarea>`
+      +    `<textarea class="python-run-output" id="${outputId}" readonly rows="1" style="display:none"></textarea>`
       +    infoDiv(token,"code")
       + '</div>';
   }
@@ -475,6 +475,19 @@ renderer.html = function(html, token) {
     util.log("No token. Returning html:\n" + html,'renderHTML',1)
     return html;
   }
+  var lo = token.lineStart;
+  var lf = token.lineEnd;
+
+  function renderHTMLBlock(content) {
+    return `
+     <div class="block">
+      <div class="inline-html" lo="${lo}" lf="${lf}">
+        ${content}
+      </div>
+      ${infoDiv(token)}
+      </div>`;
+  }
+
   util.log("html:\n"+html_beautify(html),'renderHTML',1)
 
   let re = /\$\$*(.*?)\$*\$/g;
@@ -496,6 +509,11 @@ renderer.html = function(html, token) {
     // Marked passes this to html renderer but $(html) drops "more text"
     util.log("HTML does not end with >",'renderHTML',1)
     let idx = html.lastIndexOf(">");
+    if (idx === -1) {
+      // Re-parsing an unfinished tag as Markdown would produce the same HTML token.
+      util.log("Incomplete HTML. Rendering as text.", 'renderHTML', 1);
+      return renderHTMLBlock($("<div>").text(html).html());
+    }
     let endText = html.substring(idx + 1);
     let startHTML = html.substring(0, idx + 1);
     let parsed = parseMD(startHTML, true, token.lineStart);
@@ -522,9 +540,6 @@ renderer.html = function(html, token) {
     console.log(doc.innerHTML)
     return ( doc.innerHTML === html );    
   }
-
-  var lo = token.lineStart;
-  var lf = token.lineEnd;
 
   // Fails on <img src="test.svg" alt="Grid" style="width:100%">
   //   let valid = validateHTML(html);
@@ -597,13 +612,7 @@ renderer.html = function(html, token) {
     }
     if (htmljq[0].innerHTML === "") {
         util.log("No innerHTML.",'renderHTML',1)
-        return `
-         <div class="block">
-          <div class="inline-html" lo="${lo}" lf="${lf}">
-            ${html}
-          </div>
-          ${infoDiv(token)}
-          </div>`;
+        return renderHTMLBlock(html);
     }
   }
 
@@ -723,13 +732,7 @@ renderer.html = function(html, token) {
     util.log($(htmlx),'renderHTML',1);
   }
 
-  let ret = `
-     <div class="block">
-      <div class="inline-html" lo="${lo}" lf="${lf}">
-        ${htmlx}
-      </div>
-      ${infoDiv(token)}
-      </div>`;
+  let ret = renderHTMLBlock(htmlx);
   util.log("Returning:\n" + html_beautify(ret),'renderHTML',1);
   return ret;
 }

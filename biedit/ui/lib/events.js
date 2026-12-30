@@ -1,27 +1,5 @@
 function events() {
 
-  // Capture phase so this runs before #display's generic click handler
-  // (which syncs the Ace cursor to the clicked line) -- clicking into a
-  // python-run scratch block should not move focus back to the main editor.
-  document.addEventListener('click', function (e) {
-    let staticEl = e.target.closest('.python-run-static');
-    if (!staticEl) {
-      return;
-    }
-    e.stopPropagation();
-    let codeEl = staticEl.closest('.python-run-pre').querySelector('.python-run-code');
-    staticEl.style.display = 'none';
-    codeEl.style.display = 'block';
-    codeEl.focus();
-  }, true);
-
-  $(document).on('click', '.python-run-button', function () {
-    let button = this;
-    let code = $(button).siblings('.python-run-code').val();
-    let outputEl = document.getElementById($(button).attr('data-target'));
-    runIsolatedPython(code, outputEl, button);
-  });
-
   $('#markdownTOCUpdate').click(function() {
     markdownTOC();
   });
@@ -279,8 +257,8 @@ function events() {
                       </iframe>`;
         iframe = $(iframe);
         util.log('Setting #pdf-preview content','events',1);
-        $("#pdf-preview").show().append(iframe);
-        document.querySelector('iframe').srcdoc = html;
+        $("#pdf-preview").empty().show().append(iframe);
+        iframe[0].srcdoc = html;
         util.log('Set #pdf-preview content','events',1);
         savePagedPDF(html);
       }
@@ -354,6 +332,26 @@ function events() {
       util.log("No #pdf-preview-iframe found; cannot print.",'events',1);
       return;
     }
+    // Printing should always use 100% regardless of the on-screen preview
+    // zoom level. Chrome routes iframe.contentWindow.print() through the
+    // top-level window's print machinery, so 'afterprint' must be listened
+    // for on window (not iframe.contentWindow) to reliably detect when the
+    // dialog has closed and it's safe to restore the on-screen zoom.
+    let body = $(iframe).contents().find('body');
+    let previousZoom = body.css('zoom');
+    let restored = false;
+    let restore = function () {
+      if (restored) {
+        return;
+      }
+      restored = true;
+      body.css('zoom', previousZoom);
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
+    // Safety net in case 'afterprint' never fires (seen in some browsers).
+    setTimeout(restore, 10000);
+    body.css('zoom', '100%');
     iframe.contentWindow.focus();
     iframe.contentWindow.print();
   });
@@ -444,6 +442,18 @@ function events() {
   })
 
   $("#display").on('click', function (e) {
+
+    // Keep scratch controls out of the preview-to-Ace cursor sync.
+    if ($(e.target).closest('.python-run-block').length) {
+      return;
+    }
+
+    // A drag that starts in stdout and ends outside it can click a parent
+    // element. Keep focus on the selected output so it can still be copied.
+    const focused = document.activeElement;
+    if (focused?.matches('.python-run-output') && focused.selectionStart !== focused.selectionEnd) {
+      return;
+    }
 
     let s = window.getSelection();
 

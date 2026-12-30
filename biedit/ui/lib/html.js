@@ -196,18 +196,20 @@ function finalHTML(html, format, cb) {
   //let pagedjs = false;
   if (pagedjs) {
     (async () => {
-      let data = await Promise.all(
-                    [
-                      fetch("/ui/css/paged-interface-0.2.0-Nup.css")
-                        .then(res => res.text()),
-                      fetch("/ui/deps/paged.polyfill-0.2.0.js")
-                        .then(res => res.text())
-                    ]);
+      let data = await Promise.all([
+        "/ui/css/paged-interface-0.2.0-Nup.css",
+        "/ui/deps/paged.polyfill-0.2.0.js"
+      ].map(async path => {
+        const res = await fetch(path);
+        if (!res.ok) {
+          throw new Error(`Could not load ${path} (HTTP ${res.status})`);
+        }
+        return res.text();
+      }));
       styleNodes = styleNodes + "\n<style>" + data[0] + "</style>\n";
       scriptNodes = scriptNodes + "\n<script>" + data[1] + "</script>\n";
       styleNodes = styleNodes + "\n<style>.body {margin: 0}</style>\n";
-      scriptNodes = scriptNodes + `
-<script>
+      scriptNodes = scriptNodes + `\n<script>
         window.__pagedRenderComplete = false;
         class MyHandler extends Paged.Handler {
           constructor(chunker, polisher, caller) {
@@ -226,6 +228,19 @@ function finalHTML(html, format, cb) {
         }
         Paged.registerHandlers(MyHandler);
       </script>\n`;
+      html = render(html);
+      cb(html, css);
+    })().catch(err => {
+      util.log(err, 'finalHTML', 1);
+      util.status('PDF Paged failed. See console.', true, -1);
+    });
+  } else if (html.includes('python-run-button')) {
+    // Standalone exported HTML has none of the app's own JS (jQuery,
+    // events.js, etc.) -- embed pyodideRun.js verbatim since it is
+    // self-contained and self-registers its own click handlers.
+    (async () => {
+      let pyodideRunJS = await fetch("/ui/lib/pyodideRun.js").then(res => res.text());
+      scriptNodes = scriptNodes + "\n<script>" + pyodideRunJS + "</script>\n";
       html = render(html);
       cb(html, css);
     })();
@@ -276,6 +291,10 @@ function finalHTML(html, format, cb) {
 
     //dom.find(".md-toc").remove();
     dom.find('.block-info').remove();
+
+    // Textarea values aren't serialized, but their live sizing and visibility are.
+    dom.find('.python-run-output').empty().attr({rows: 1, style: 'display:none'});
+    dom.find('.python-run-button').removeAttr('disabled');
 
     dom.find('[class="active"]').removeClass("active");
     dom.find('[class="highlighted"]').removeClass('highlighted');

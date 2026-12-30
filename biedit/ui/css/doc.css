@@ -174,6 +174,37 @@ figure {
 
 details > summary {
   font-weight: bold;
+  position: relative; /* Anchor the replacement marker without moving the label. */
+}
+
+/* Hide the native marker but keep its space so the summary text stays put. */
+details > summary::marker {
+  color: transparent;
+}
+
+/* Safari's legacy disclosure marker. */
+details > summary::-webkit-details-marker {
+  color: transparent;
+}
+
+/* Draw a right-pointing triangle slightly before the native marker's position,
+   centered on the first line even when the summary wraps. */
+details > summary::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -0.2em;
+  top: 0.5lh;
+  border: solid transparent;
+  border-block-width: 0.3em;
+  border-inline-width: 0.6em 0;
+  border-inline-start-color: currentColor;
+  transform: translateY(-50%);
+}
+
+/* Point the triangle down while the details are open. */
+details[open] > summary::before {
+  border-width: 0.6em 0.3em 0;
+  border-color: currentColor transparent transparent;
 }
 
 details {
@@ -223,7 +254,8 @@ table tr {
   white-space: pre-wrap;
 }
 
-#display code ~ .line-number {
+#display code ~ .line-number,
+.python-run-static > .block > .line-number {
   margin-top: 3px;
   margin-right: 3px;
   -webkit-user-select: none;
@@ -235,16 +267,37 @@ table tr {
   width: 100%;
 }
 
+/* python-run is an isolated scratch block, not synced with the main
+   editor's cursor; never let it (or its per-line code spans) pick up the
+   cursor-sync yellow highlight (#display .active). */
+#display .python-run-pre.active,
+#display .python-run-pre .active {
+  background: transparent;
+}
+
 .python-run-static {
   width: 100%;
+  box-sizing: border-box;
   cursor: text;
+  /* Paged.js resets text-indent on continuation pages. */
+  padding-left: 0.75em;
   margin-top: 0.5em;
   margin-bottom: 0.5em;
-  padding-top: 0.25em;
-  padding-bottom: 0.25em;
   border-left: 3px solid black;
   background-color: rgba(0,0,0,.03);
+  font-family: monospace;
   line-height: 1.25;
+  overflow-x: clip;
+}
+
+.python-run-static > .block > code {
+  flex: 1;
+  min-width: 0;
+}
+
+.python-run-static > .block > .line-number {
+  /* Keep the number against the right edge even if a blank row loses its code element. */
+  margin-inline-start: auto;
 }
 
 .python-run-code {
@@ -301,9 +354,26 @@ table tr {
   margin-top: 0.25em;
   font-family: monospace;
   white-space: pre;
-  min-height: 3em;
-  max-height: 12em;
   overflow-y: auto;
+  resize: none;
+}
+
+.python-run-output::-webkit-scrollbar {
+  width: 10px;
+}
+
+.python-run-output::-webkit-scrollbar-track:vertical {
+  background-color: #f0f0f0;
+}
+
+.python-run-output::-webkit-scrollbar-thumb:vertical {
+  background-color: #888;
+  border-radius: 5px;
+}
+
+.block > pre,
+.python-run-static {
+  min-height: 1lh;
 }
 
 /*
@@ -517,6 +587,14 @@ pre .block-info {
 @media print {
 
   * {overflow: visible !important}
+
+  details:not([open]) {
+    display: none;
+  }
+
+  .python-run-button {
+    display: none;
+  }
 
   @page
   { 
