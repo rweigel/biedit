@@ -197,6 +197,11 @@ renderer.blockquote = (quote, token) => {
 let originCode = renderer.code.bind(renderer);
 renderer.code = (code, infostring, escaped, token) => {
 
+  let lang = (infostring || '').match(/\S*/)[0];
+  if (lang === "comment") {
+    return "";
+  }
+
   code = code.replace(/\\htmlnewline/g,"");
   let rawCode = code;
 
@@ -209,7 +214,6 @@ renderer.code = (code, infostring, escaped, token) => {
     return cache['code'][code]
   }
 
-  let lang = (infostring || '').match(/\S*/)[0];
   let langClass = "";
   if (lang) {
     langClass = `class="${renderer.options.langPrefix}${lang}"`;

@@ -35,6 +35,13 @@ or at least four spaces:
 >     You can also use preformatted text with your blockquotes
 >     as long as you add at least five spaces.
 
+BiEdit keeps fenced `comment` blocks in the Markdown source only. They do not
+appear in the preview or in exports (HTML, PDF, or LaTeX).
+
+    ```comment
+    This note stays in the Markdown source.
+    ```
+
 
 Headings
 ========

@@ -42,13 +42,72 @@ function configEditor(editor) {
                 rules[stateName] = rulesL[stateName];
              }
         }
-        // force recreation of tokenizer
-        editor.session.$mode.$tokenizer = null;
-        editor.session.bgTokenizer.setTokenizer(editor.session.$mode.getTokenizer());
-        // force re-highlight whole document
-        editor.session.bgTokenizer.start(0);
+        addMarkdownFenceHighlighting(rules);
+        addPythonFenceHighlighting(editor.session);
       })
     })
+  }
+
+  function addMarkdownFenceHighlighting(rules) {
+    // Ace does not interpret BiEdit's `language-options` tags. BiEdit splits
+    // the tag at the first hyphen and uses only the base language for Ace
+    // highlighting. The renderer still gets the full tag.
+    const languageFences = rules.start.filter(rule =>
+      typeof rule.regex === 'string' && rule.regex.startsWith('^\\s*```') && rule.nextState
+    ).map(rule => [new RegExp(rule.regex), rule.nextState]);
+
+    const fence = {
+      onMatch(line) {
+        const [language] = line.trim().slice(3).trimStart().split(/[-\s]/, 1);
+        const match = languageFences.find(([pattern]) => pattern.test('```' + language));
+        this.next = language === 'python' && rules['python-fence-start']
+          ? 'python-fence-start'
+          : match ? match[1] : 'githubblock';
+        return 'support.function';
+      }
+    };
+    rules.start.unshift({...fence, regex: '^\\s*```[^\\s`-]+-[^\\s`]+\\s*$'});
+    // Ace's list state does not dispatch fences to language-specific rules.
+    rules.listblock.unshift({...fence, regex: '^\\s*```\\s*[^\\s`]*\\s*$'});
+  }
+
+  // Ace 1.3.3's Markdown mode recognizes `python` fences as generic code
+  // but doesn't select Ace's Python highlighter for them.
+  function addPythonFenceHighlighting(session) {
+    const mode = session.getMode();
+    const highlighter = mode.$highlightRules;
+    const rules = highlighter.getRules();
+
+    function refreshTokenizer() {
+      mode.$tokenizer = null;
+      session.bgTokenizer.setTokenizer(mode.getTokenizer());
+      session.bgTokenizer.start(0);
+    }
+
+    refreshTokenizer();
+
+    ace.config.loadModule('ace/mode/python', function(python) {
+      if (!python || session.getMode() !== mode || rules['python-fence-start']) {
+        return;
+      }
+
+      const PythonHighlightRules = ace.require('ace/mode/python_highlight_rules').PythonHighlightRules;
+      highlighter.embedRules(PythonHighlightRules, 'python-fence-', [{
+        token: 'support.function',
+        regex: '^\\s*```\\s*$',
+        next: function(state, stack) {
+          stack.length = 0;
+          return 'start';
+        }
+      }]);
+
+      rules.start.unshift({
+        token: 'support.function',
+        regex: '^\\s*```python\\s*$',
+        next: 'python-fence-start'
+      });
+      refreshTokenizer();
+    });
   }
   var langTools = ace.require("ace/ext/language_tools");
   langTools.addCompleter(
@@ -310,7 +369,13 @@ function editorChange(change, editor) {
 
 function processEditorEvent(change, editor) {
 
-  if (change.start) {
+  const hasCommentFence = /(?:`{3,}|~{3,})[ \t]*comment(?=\s|$)/.test(editor.getValue());
+  // Comment fences have no preview elements to anchor incremental parsing.
+  // Also reparse when the last fence is removed or changed to another language.
+  const reparseComments = hasCommentFence || processEditorEvent.hadCommentFence;
+  processEditorEvent.hadCommentFence = hasCommentFence;
+
+  if (change.start && !reparseComments) {
     let result = updateElement(change, editor);
     //setTimeout(function () {checkInternalLinks()},0);
     checkInternalLinks();
@@ -318,7 +383,7 @@ function processEditorEvent(change, editor) {
       util.log("Edit only required incremental update. Not processing all editor content.",'editorChange',1);
       return result.parsedLines || result.editedLines;
     }
-  } else {
+  } else if (!change.start) {
     util.log("Event was not triggered by an edit. Will process all editor content.",'editorChange',1);
   }
 
